@@ -125,63 +125,21 @@ class PhysicsGuidedNet(nn.Module):
 
 That is 799 trainable parameters in total: 12 physics weights, 1 intercept, 1 scale, and 785 in the MLP.
 
-#### Forward, step by step
+#### Forward
 
-Let $\tilde{x}$ be one aircraft-month, i.e. its 47 features after robust scaling (the median maps to 0). Let $\Phi$ be the set of the 12 physics features.
+$$z = \underbrace{b}_{\text{baseline}} + \underbrace{\sum_{j \in \Phi} \mathrm{softplus}(\theta_j)\,\tilde{x}_j}_{\text{physics score}} + \underbrace{\alpha\, r(\tilde{x})}_{\text{neural correction}}, \qquad p = \sigma(z)$$
 
-**Step 1: physics score.** This is a weighted sum of the physics features. Each weight goes through $\mathrm{softplus}(\theta) = \log(1 + e^\theta)$, which is **always positive**:
+- **Physics score**: a weighted sum of the 12 physics features $\Phi$. Because $\mathrm{softplus} > 0$, more exposure can only *increase* the risk.
+- **Neural correction**: the MLP $r$ (47 → 16 → 1) sees all features and corrects what the physics misses. Its weight $\alpha = 0.25\,\sigma(\rho)$ stays below 0.25 and starts near 0.03, so physics drives the prediction.
+- **Baseline** $b$: the log-odds of a typical aircraft-month, i.e. where the dose-response curve switches from healthy to corroded.
 
-$$s_{\text{phys}} = \sum_{j \in \Phi} \mathrm{softplus}(\theta_j)\,\tilde{x}_j$$
+#### Loss
 
-More wetness, salt, acid or cumulative dose can therefore only *increase* the risk. The model learns *how much* each factor matters, never the sign. The weights start at $\mathrm{softplus}(-1) \approx 0.31$.
+With the pair margin $m_k = p_k^{\text{obs}} - p_k^{-24}$ for each aircraft $k$ (bars denote averages over rows or pairs):
 
-**Step 2: neural correction.** A small MLP sees all 47 features, including those absent from the physics formula (dust, NO₂, CO…). It outputs one number:
+$$\mathcal{L} = \underbrace{\overline{(p - y)^2}}_{\text{Brier}} + 0.01\,\underbrace{\overline{(\alpha r)^2}}_{\text{small correction}} + 0.5\,\underbrace{\overline{\max(0, -m_k)^2}}_{\text{corrosion does not regress}} + 0.1\,\underbrace{\overline{\max(0,\ 0.15 - m_k)^2}}_{\text{clear margin}}$$
 
-$$r(\tilde{x}) = W_2\,\mathrm{dropout}\big(\tanh(W_1 \tilde{x} + b_1)\big) + b_2 \qquad (47 \to 16 \to 1)$$
-
-**Step 3: cap the correction.** The correction is multiplied by a learned factor that can never exceed 0.25:
-
-$$\alpha = 0.25\,\sigma(\rho) \in (0,\ 0.25)$$
-
-It starts at $0.25\,\sigma(-2) \approx 0.03$, which means the network is almost muted at first. It only "turns the volume up" if that really helps.
-
-**Step 4: add the evidence and convert to a probability.** In logit space, contributions simply add up:
-
-$$z = \underbrace{b}_{\text{baseline}} + \underbrace{s_{\text{phys}}}_{\text{physics}} + \underbrace{\alpha\, r(\tilde{x})}_{\text{small correction}}, \qquad p = \sigma(z) = \frac{1}{1+e^{-z}}$$
-
-The intercept $b$ is the log-odds of a typical (median) aircraft-month: it sets *where* the dose-response S-curve switches from "healthy" to "corroded". Overall, $p = \sigma(z)$ behaves like a **dose-response curve**. It stays low while little damage has accumulated, rises around a threshold, then saturates.
-
-#### Loss, term by term
-
-The loss has four terms. Each one encodes something we know about the problem.
-
-**1. Brier score: be accurate.** This is the competition metric itself:
-
-$$\mathcal{L}_1 = \frac{1}{N}\sum_i (p_i - y_i)^2$$
-
-**2. Keep the correction small.** This term penalises large neural corrections, which is a second safeguard on top of $\alpha$:
-
-$$\mathcal{L}_2 = \frac{1}{N}\sum_i \big(\alpha\, r(\tilde{x}_i)\big)^2$$
-
-**3. Corrosion does not regress.** For each aircraft $k$ that has both labels, define the **pair margin**:
-
-$$m_k = p_k^{\text{observation}} - p_k^{\text{24 months before}}$$
-
-Physically, $m_k$ must be positive, since damage only accumulates. This term is zero when $m_k \ge 0$ and grows quadratically otherwise:
-
-$$\mathcal{L}_3 = \frac{1}{P}\sum_k \max(0,\ -m_k)^2$$
-
-**4. Separate the two months clearly.** Being merely "above" is not enough. We want a margin of at least 0.15:
-
-$$\mathcal{L}_4 = \frac{1}{P}\sum_k \max(0,\ 0.15 - m_k)^2$$
-
-For example, if a pair is predicted at 0.60 (24 months before) and 0.50 (observation), the margin is $m = -0.10$. Then $\mathcal{L}_3 = 0.01$ and $\mathcal{L}_4 = 0.0625$, so the inversion is punished twice.
-
-**Total.**
-
-$$\mathcal{L}_{PGNN} = \mathcal{L}_1 + 0.01\,\mathcal{L}_2 + 0.5\,\mathcal{L}_3 + 0.1\,\mathcal{L}_4$$
-
-**Training.** The network is trained with AdamW (learning rate $3\cdot10^{-3}$, weight decay $10^{-4}$) and gradient clipping, for up to 300 epochs. Early stopping (patience 35) keeps the epoch with the best validation Brier.
+The last two terms turn a physical fact into penalties: damage only accumulates, so the observation month must score clearly above the month 24 months earlier. The network is trained with AdamW and early stopping on the validation Brier.
 
 This design pays off on physical consistency: the PGNN ranks the corrosion month above the healthy month for **97.5 % of aircraft**, the best of all models.
 

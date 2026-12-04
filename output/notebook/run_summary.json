@@ -1,0 +1,13 @@
+{
+  "rows": 1270,
+  "aircraft": 699,
+  "class_counts": {
+    "0": 654,
+    "1": 616
+  },
+  "best_model": "Gradient Boosting (combined)",
+  "best_brier": 0.139604322313887,
+  "constant_brier": 0.24979871799020645,
+  "pgnn_brier": 0.17637037315311427,
+  "device": "cpu"
+}

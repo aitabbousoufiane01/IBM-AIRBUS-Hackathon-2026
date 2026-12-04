@@ -1,0 +1,50 @@
+{
+  "Constant Prevalence": {
+    "paired_aircraft": 571,
+    "pair_accuracy": 0.0,
+    "pair_margin_mean": 0.0,
+    "pair_margin_median": 0.0
+  },
+  "Logistic Regression (raw)": {
+    "paired_aircraft": 571,
+    "pair_accuracy": 0.7197898423817863,
+    "pair_margin_mean": 0.11939401399785239,
+    "pair_margin_median": 0.11017165845909377
+  },
+  "Gradient Boosting (raw)": {
+    "paired_aircraft": 571,
+    "pair_accuracy": 0.7775831873905429,
+    "pair_margin_mean": 0.28992238846442014,
+    "pair_margin_median": 0.29173364014663505
+  },
+  "Logistic Regression (physics)": {
+    "paired_aircraft": 571,
+    "pair_accuracy": 0.9614711033274956,
+    "pair_margin_mean": 0.2919905456277492,
+    "pair_margin_median": 0.29681966182973346
+  },
+  "Gradient Boosting (physics)": {
+    "paired_aircraft": 571,
+    "pair_accuracy": 0.882661996497373,
+    "pair_margin_mean": 0.50890776947309,
+    "pair_margin_median": 0.6357908079603
+  },
+  "Logistic Regression (combined)": {
+    "paired_aircraft": 571,
+    "pair_accuracy": 0.9632224168126094,
+    "pair_margin_mean": 0.32785890839699416,
+    "pair_margin_median": 0.3158169391837171
+  },
+  "Gradient Boosting (combined)": {
+    "paired_aircraft": 571,
+    "pair_accuracy": 0.8984238178633975,
+    "pair_margin_mean": 0.5283517702675452,
+    "pair_margin_median": 0.6507562611546494
+  },
+  "Physics-Guided Neural Network": {
+    "paired_aircraft": 571,
+    "pair_accuracy": 0.9754816112084063,
+    "pair_margin_mean": 0.34576912029913826,
+    "pair_margin_median": 0.35357579588890076
+  }
+}

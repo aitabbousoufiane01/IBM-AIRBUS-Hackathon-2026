@@ -2,7 +2,7 @@
 
 Predicting the probability that an inspection finds corrosion on an aircraft from its **monthly ground-exposure history**. The approach combines **physics-inspired feature engineering**, leakage-safe validation and a **physics-guided neural network**. It was built during the HACKS 2026 hackathon. Our team was the second on the public leaderboard, and the first on the private one.
 
-> What I learned along the way, from cumulative features to physics-guided networks: [**LEARNINGS.md**](LEARNINGS.md)
+> What I learned along the way, from cumulative features to physics-guided networks: [**What_I_Learned!.md**](What_I_Learned!.md)
 
 ## 1. Data
 
@@ -171,7 +171,7 @@ src/
 input/             challenge CSV files
 output/            metrics (JSON) and calibration plot
 Architecture.md    pipeline, code and model diagrams
-LEARNINGS.md       what I learned during this project
+What_I_Learned!.md what I learned during this project
 ```
 
 *Competition project: the results are not an operational aircraft-safety system.*

@@ -83,11 +83,11 @@ The first model is a histogram gradient boosting classifier (250 trees, at most 
 
 **Forward.** The network adds a monotone physics term to a small, bounded neural correction. Let $\tilde{x}$ be the robust-scaled features (47 columns) and $\Phi$ the 12 physics columns:
 
-$$z = b + \underbrace{\sum_{j \in \Phi} \operatorname{softplus}(\theta_j)\,\tilde{x}_j}_{\text{physics score, weights } > 0} + \underbrace{\alpha \, r(\tilde{x})}_{\text{bounded residual}}, \qquad p = \sigma(z)$$
+$$z = b + \underbrace{\sum_{j \in \Phi} \mathrm{softplus}(\theta_j)\,\tilde{x}_j}_{\text{physics score, weights } > 0} + \underbrace{\alpha \, r(\tilde{x})}_{\text{bounded residual}}, \qquad p = \sigma(z)$$
 
-$$r(\tilde{x}) = W_2\,\operatorname{dropout}\big(\tanh(W_1 \tilde{x} + b_1)\big) + b_2 \quad (47 \to 16 \to 1), \qquad \alpha = 0.25\,\sigma(\rho) \in (0, 0.25)$$
+$$r(\tilde{x}) = W_2\,\mathrm{dropout}\big(\tanh(W_1 \tilde{x} + b_1)\big) + b_2 \quad (47 \to 16 \to 1), \qquad \alpha = 0.25\,\sigma(\rho) \in (0, 0.25)$$
 
-- $\operatorname{softplus}(\theta) > 0$ forces **monotonicity**: more wetness, salt, acid or cumulative dose can only increase the risk.
+- $\mathrm{softplus}(\theta) > 0$ forces **monotonicity**: more wetness, salt, acid or cumulative dose can only increase the risk.
 - $\alpha$ caps the influence of the MLP. It starts near 0.03, so the physics term drives the prediction and the MLP only corrects what the physics misses.
 - $b$ is the baseline log-odds of a median aircraft-month, i.e. the position of the dose-response threshold.
 

@@ -75,23 +75,9 @@ The cumulative sums are the key signal. Both months of a pair often have similar
 - The feature builder is refitted inside each fold, so medians, clipping bounds and pollutant scales never leak.
 - Metrics: Brier (primary), ROC-AUC, log-loss, calibration curve, and **pair accuracy**, the share of aircraft where $p(\text{observation}) > p(\text{24 months before})$.
 
-### 3.5 Gradient Boosting (final model)
+### 3.5 First model: Gradient Boosting
 
-**Forward.** The model is an additive ensemble of $M = 250$ regression trees, each with at most 15 leaves, and a learning rate $\eta = 0.04$. For an input $x$ (33 raw features, 2 calendar features and 11 physics features):
-
-$$F(x) = F_0 + \eta \sum_{m=1}^{M} f_m(x), \qquad p(x) = \sigma\big(F(x)\big)$$
-
-**Loss.** Each tree $f_m$ is fitted to the gradient and Hessian of the binary log-loss. Its leaf values are regularised by an L2 penalty ($\lambda = 2$):
-
-$$\mathcal{L}_{GB} = -\frac{1}{N}\sum_i \big[y_i \log p_i + (1-y_i)\log(1-p_i)\big], \qquad w_{\text{leaf}} = -\frac{\sum_{i \in \text{leaf}} g_i}{\sum_{i \in \text{leaf}} h_i + \lambda}$$
-
-Gradient boosting has no physics in its loss: **the physics enters through the features**. On their own, the physics features take it from a Brier of 0.192 to 0.144.
-
-**Calibration.** The out-of-fold probabilities are slightly over-confident. They are shrunk towards 0.5, with $s$ chosen on out-of-fold predictions to minimise the Brier score:
-
-$$p' = 0.5 + s\,(p - 0.5)$$
-
-The optimum is $s_{\text{opt}} = 0.89$, which brings the OOF Brier from 0.1502 to 0.1487.
+The first model is a histogram gradient boosting classifier (250 trees, at most 15 leaves each) trained on the raw and physics features. It is a standard model: the physics only enters through the features. Its probabilities are then shrunk slightly towards 0.5 to correct over-confidence.
 
 ### 3.6 Physics-Guided Neural Network (PGNN)
 

@@ -2,6 +2,8 @@
 
 Predicting the probability that an inspection finds corrosion on an aircraft from its **monthly ground-exposure history**. The approach combines **physics-inspired feature engineering**, leakage-safe validation and a **physics-guided neural network**. It was built during the HACKS 2026 hackathon. Our team was the second on the public leaderboard, and the first on the private one.
 
+> What I learned along the way, from cumulative features to physics-guided networks: [**LEARNINGS.md**](LEARNINGS.md)
+
 ## 1. Data
 
 | File | Granularity | Content |
@@ -81,21 +83,107 @@ The first model is a histogram gradient boosting classifier (250 trees, at most 
 
 ### 3.6 Physics-Guided Neural Network (PGNN)
 
-**Forward.** The network adds a monotone physics term to a small, bounded neural correction. Let $\tilde{x}$ be the robust-scaled features (47 columns) and $\Phi$ the 12 physics columns:
+**Why this model?** With only ~1,000 training rows, a plain neural network would overfit and could learn physically absurd rules, such as "more sea salt means less corrosion". The PGNN is built so that **physics drives the prediction**. A small neural network is only allowed to *correct* what the physics misses, and the loss makes the model respect the physical reasoning behind the target.
 
-$$z = b + \underbrace{\sum_{j \in \Phi} \mathrm{softplus}(\theta_j)\,\tilde{x}_j}_{\text{physics score, weights } > 0} + \underbrace{\alpha \, r(\tilde{x})}_{\text{bounded residual}}, \qquad p = \sigma(z)$$
+#### Structure
 
-$$r(\tilde{x}) = W_2\,\mathrm{dropout}\big(\tanh(W_1 \tilde{x} + b_1)\big) + b_2 \quad (47 \to 16 \to 1), \qquad \alpha = 0.25\,\sigma(\rho) \in (0, 0.25)$$
+```mermaid
+flowchart LR
+    X["47 scaled features x̃"] --> SEL["select the 12<br/>physics features"]
+    SEL --> PS["physics score<br/>Σ softplus(θⱼ)·x̃ⱼ<br/>(positive weights)"]
+    X --> L1["Linear 47 → 16"] --> TH["tanh"] --> DO["dropout 0.1"] --> L2["Linear 16 → 1"]
+    L2 --> SC["× α = 0.25·σ(ρ)<br/>(volume knob ≤ 0.25)"]
+    B["intercept b"] --> SUM(("+"))
+    PS --> SUM
+    SC --> SUM
+    SUM --> SIG["sigmoid"] --> P["p = corrosion probability"]
+```
 
-- $\mathrm{softplus}(\theta) > 0$ forces **monotonicity**: more wetness, salt, acid or cumulative dose can only increase the risk.
-- $\alpha$ caps the influence of the MLP. It starts near 0.03, so the physics term drives the prediction and the MLP only corrects what the physics misses.
-- $b$ is the baseline log-odds of a median aircraft-month, i.e. the position of the dose-response threshold.
+The two branches are defined in [`src/models.py`](src/models.py):
 
-**Loss.** For each aircraft $k$ with a full pair, let $m_k = p_k^{\text{obs}} - p_k^{-24}$ be its pair margin, over $P$ such aircraft. The loss is:
+```python
+class PhysicsGuidedNet(nn.Module):
+    def __init__(self, n_features: int, physics_indices: list[int]) -> None:
+        super().__init__()
+        # Positions of the 12 physics columns among the 47 inputs (stored, not learned)
+        self.register_buffer("physics_indices", torch.tensor(physics_indices, dtype=torch.long))
 
-$$\mathcal{L}_{PGNN} = \underbrace{\frac{1}{N}\sum_i (p_i - y_i)^2}_{\text{Brier}} + 0.01\,\underbrace{\frac{1}{N}\sum_i \big(\alpha\, r_i\big)^2}_{\text{small residual}} + 0.5\,\underbrace{\frac{1}{P}\sum_k \max(0, -m_k)^2}_{\text{corrosion does not regress}} + 0.1\,\underbrace{\frac{1}{P}\sum_k \max(0,\, 0.15 - m_k)^2}_{\text{clear margin between the two months}}$$
+        # Physics branch: one weight per physics feature, made positive by softplus
+        self.physics_weights_raw = nn.Parameter(torch.full((len(physics_indices),), -1.0))
+        self.intercept = nn.Parameter(torch.tensor(0.0))
 
-The network is trained with AdamW (learning rate $3\cdot10^{-3}$, weight decay $10^{-4}$) and gradient clipping, with early stopping on the validation Brier.
+        # Residual branch: a small MLP (one hidden layer of 16 neurons)...
+        self.residual = nn.Sequential(
+            nn.Linear(n_features, 16),
+            nn.Tanh(),
+            nn.Dropout(0.1),
+            nn.Linear(16, 1),
+        )
+        # ...whose influence is capped by a learned "volume knob" in (0, 0.25)
+        self.residual_scale_raw = nn.Parameter(torch.tensor(-2.0))
+```
+
+That is 799 trainable parameters in total: 12 physics weights, 1 intercept, 1 scale, and 785 in the MLP.
+
+#### Forward, step by step
+
+Let $\tilde{x}$ be one aircraft-month, i.e. its 47 features after robust scaling (the median maps to 0). Let $\Phi$ be the set of the 12 physics features.
+
+**Step 1: physics score.** This is a weighted sum of the physics features. Each weight goes through $\mathrm{softplus}(\theta) = \log(1 + e^\theta)$, which is **always positive**:
+
+$$s_{\text{phys}} = \sum_{j \in \Phi} \mathrm{softplus}(\theta_j)\,\tilde{x}_j$$
+
+More wetness, salt, acid or cumulative dose can therefore only *increase* the risk. The model learns *how much* each factor matters, never the sign. The weights start at $\mathrm{softplus}(-1) \approx 0.31$.
+
+**Step 2: neural correction.** A small MLP sees all 47 features, including those absent from the physics formula (dust, NO₂, CO…). It outputs one number:
+
+$$r(\tilde{x}) = W_2\,\mathrm{dropout}\big(\tanh(W_1 \tilde{x} + b_1)\big) + b_2 \qquad (47 \to 16 \to 1)$$
+
+**Step 3: cap the correction.** The correction is multiplied by a learned factor that can never exceed 0.25:
+
+$$\alpha = 0.25\,\sigma(\rho) \in (0,\ 0.25)$$
+
+It starts at $0.25\,\sigma(-2) \approx 0.03$, which means the network is almost muted at first. It only "turns the volume up" if that really helps.
+
+**Step 4: add the evidence and convert to a probability.** In logit space, contributions simply add up:
+
+$$z = \underbrace{b}_{\text{baseline}} + \underbrace{s_{\text{phys}}}_{\text{physics}} + \underbrace{\alpha\, r(\tilde{x})}_{\text{small correction}}, \qquad p = \sigma(z) = \frac{1}{1+e^{-z}}$$
+
+The intercept $b$ is the log-odds of a typical (median) aircraft-month: it sets *where* the dose-response S-curve switches from "healthy" to "corroded". Overall, $p = \sigma(z)$ behaves like a **dose-response curve**. It stays low while little damage has accumulated, rises around a threshold, then saturates.
+
+#### Loss, term by term
+
+The loss has four terms. Each one encodes something we know about the problem.
+
+**1. Brier score: be accurate.** This is the competition metric itself:
+
+$$\mathcal{L}_1 = \frac{1}{N}\sum_i (p_i - y_i)^2$$
+
+**2. Keep the correction small.** This term penalises large neural corrections, which is a second safeguard on top of $\alpha$:
+
+$$\mathcal{L}_2 = \frac{1}{N}\sum_i \big(\alpha\, r(\tilde{x}_i)\big)^2$$
+
+**3. Corrosion does not regress.** For each aircraft $k$ that has both labels, define the **pair margin**:
+
+$$m_k = p_k^{\text{observation}} - p_k^{\text{24 months before}}$$
+
+Physically, $m_k$ must be positive, since damage only accumulates. This term is zero when $m_k \ge 0$ and grows quadratically otherwise:
+
+$$\mathcal{L}_3 = \frac{1}{P}\sum_k \max(0,\ -m_k)^2$$
+
+**4. Separate the two months clearly.** Being merely "above" is not enough. We want a margin of at least 0.15:
+
+$$\mathcal{L}_4 = \frac{1}{P}\sum_k \max(0,\ 0.15 - m_k)^2$$
+
+For example, if a pair is predicted at 0.60 (24 months before) and 0.50 (observation), the margin is $m = -0.10$. Then $\mathcal{L}_3 = 0.01$ and $\mathcal{L}_4 = 0.0625$, so the inversion is punished twice.
+
+**Total.**
+
+$$\mathcal{L}_{PGNN} = \mathcal{L}_1 + 0.01\,\mathcal{L}_2 + 0.5\,\mathcal{L}_3 + 0.1\,\mathcal{L}_4$$
+
+**Training.** The network is trained with AdamW (learning rate $3\cdot10^{-3}$, weight decay $10^{-4}$) and gradient clipping, for up to 300 epochs. Early stopping (patience 35) keeps the epoch with the best validation Brier.
+
+This design pays off on physical consistency: the PGNN ranks the corrosion month above the healthy month for **97.5 % of aircraft**, the best of all models.
 
 ## 4. Results
 
@@ -125,6 +213,7 @@ src/
 input/             challenge CSV files
 output/            metrics (JSON) and calibration plot
 Architecture.md    pipeline, code and model diagrams
+LEARNINGS.md       what I learned during this project
 ```
 
 *Competition project: the results are not an operational aircraft-safety system.*

@@ -1,4 +1,4 @@
-# What I learned during HACKS 2026
+# What I learned during HACKS 2026 !
 
 This hackathon was one of the most formative experiences I have had so far. We started from a real industrial question: *when does an aircraft start to corrode?* We ended up **first on the private leaderboard** (second on the public one). Along the way, I learned things I am genuinely excited about.
 

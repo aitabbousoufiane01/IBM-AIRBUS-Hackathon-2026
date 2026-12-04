@@ -1,4 +1,4 @@
-# What I learned during HACKS 2026
+# What I learned during HACKS 2026 !
 
 This hackathon was one of the most formative experiences I have had so far. We started from a real industrial question: *when does an aircraft start to corrode?* We ended up **first on the private leaderboard** (second on the public one). Along the way, I learned things I am genuinely excited about.
 
@@ -24,9 +24,7 @@ In the CERMICS project, the physics lived **in the loss**: the network was train
   - *corrosion does not regress*;
   - *the two months of a pair must be clearly separated*.
 
-  I learned how much the weights between terms matter, and how to translate a physical statement ("damage only accumulates") into a differentiable penalty, `max(0, −m)²`.
-
-The result: the PGNN ranks the corrosion month above the healthy month for **97.5 % of aircraft**, the most physically consistent of all our models. It was very satisfying to watch the physics show up in the metrics.
+  The idea behind every composite of the loss gave me a very instructive way of thinking, and new tricks to come up with interesting loss functions depending on the problem. For exemple, the "corrosion does not regress" composite made the PGNN ranks the corrosion month above the healthy month for **97.5 % of aircraft**, the most physically consistent of all our models. It is very satisfying to watch the physics show up in the metrics.
 
 ---
 
@@ -42,12 +40,7 @@ Things I will remember:
 
 ## Physics-inspired feature engineering
 
-I translated corrosion science into features:
-- a metal surface is wet when the aircraft is parked, the relative humidity is above ~65 % and it is not freezing;
-- salt and acid (SO₂, amplified by ozone) only attack a wet surface;
-- the effects compound.
-
-Turning these sentences into formulas was one of the most fun parts of the project.
+This was one of the hardest parts. This was the first hackathon that taught me that it is very necessary to use research papers to construct interesting features. We spend an hour looking for relations between the raw initial features and corrosion to come up with the efficient physics features.
 
 ## Rigorous validation
 
@@ -56,15 +49,8 @@ Turning these sentences into formulas was one of the most fun parts of the proje
 - **Calibration matters.** The Brier score punishes confident mistakes very hard. A simple shrinkage towards 0.5, tuned on out-of-fold predictions, gave a free improvement.
 - **Trust your validation, not the public leaderboard.** We finished second on the public leaderboard and **first on the private one**, which confirmed that a robust, honest validation beats chasing the public score.
 
-## Engineering
 
-The code is organised into clean modules:
-- `features.py` holds stateless functions;
-- `models.py` holds the classes, all with the same `fit` / `predict_proba` interface;
-- `train.py` runs the experiments.
 
-The refactored pipeline was checked to reproduce the original submissions exactly.
 
----
 
-**In short:** physics + machine learning is the kind of problem I want to keep working on. HACKS 2026 confirmed it, and I came out of it with a stronger toolbox and a lot of enthusiasm. 🚀
+

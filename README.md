@@ -1,8 +1,8 @@
 # Aircraft Corrosion Risk Prediction — HACKS 2026 (IBM × Airbus)
 
-Predicting the probability that an inspection finds corrosion on an aircraft, from its **monthly ground-exposure history** (weather, sea salt, pollutants, parking time).
+Predicting the probability that an inspection finds corrosion on an aircraft, from its monthly ground-exposure history (weather, sea salt, pollutants, parking time).
 
-Built during the HACKS 2026 hackathon (IBM × Airbus). The approach combines **physics-inspired feature engineering** with leakage-safe machine learning and a **physics-guided neural network**.
+Built during the HACKS 2026 hackathon (IBM × Airbus). The approach combines physics-inspired feature engineering with leakage-safe machine learning and a **physics-guided neural network**.
 
 ## Results
 
